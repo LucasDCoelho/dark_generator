@@ -11,10 +11,12 @@ function request(payload) {
     worker = new Worker(new URL('asr-worker.js', document.baseURI), { type: 'module' });
     worker.onmessage = ({ data }) => {
       listener?.(data);
+      // só "done" e "error" encerram um pedido; "status" também traz o id e não pode tirá-lo da fila
+      if (data.type !== 'done' && data.type !== 'error') return;
       const p = data.id !== undefined && pending.get(data.id);
       if (!p) return;
       pending.delete(data.id);
-      if (data.type === 'done') p.resolve(data); else if (data.type === 'error') p.reject(new Error(data.message));
+      if (data.type === 'done') p.resolve(data); else p.reject(new Error(data.message));
     };
     worker.onerror = (e) => {
       for (const p of pending.values()) p.reject(new Error(e.message || 'não foi possível carregar a IA'));
@@ -42,8 +44,14 @@ export async function resample16k(buf) {
  */
 export async function listen({ audio, lines, duration, model, language, onProgress }) {
   const files = {};
+  let lastTick = 0;
   listener = (data) => {
-    if (data.type === 'download') { files[data.file] = data; onProgress?.({ stage: 'loading', files: { ...files } }); }
+    if (data.type === 'download') {
+      files[data.file] = data;
+      // no máximo ~4 atualizações por segundo na tela
+      const now = performance.now();
+      if (now - lastTick > 250 || data.loaded === data.total) { lastTick = now; onProgress?.({ stage: 'loading', files: { ...files } }); }
+    }
     else if (data.type === 'status') onProgress?.({ stage: data.stage });
   };
   try {

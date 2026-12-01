@@ -23,7 +23,7 @@ const EMPTY_SYNC = { heard: null, level: null, offset: 0, lines: null, stats: nu
 const EMPTY_FIELDS = { theme: '', ai: '', tags: '', about: '', art: '', rights: '' };
 const DEFAULT_OPTS = { zoom: true, showTitle: true, color: '#e8302a', lyricY: 0.54 };
 const VIDEO_OK = typeof window !== 'undefined' && 'VideoEncoder' in window;
-const mb = (n) => `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
+const mb = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`);
 const safeName = (s) => (s || 'clipe').replace(/[\\/:*?"<>|]+/g, '').trim() || 'clipe';
 
 function download(blob, name) {
@@ -349,7 +349,7 @@ export default function App() {
 
                   {working && (
                     <div className="status">
-                      <LatticeLoader status="working" label={asr.state === 'loading' ? 'Baixando o modelo de IA' : (asr.note || 'Ouvindo a música e encaixando a letra')} pattern="orbit" color="#ff4d5e" glow showTimer />
+                      <LatticeLoader status="working" label={asr.state === 'loading' ? 'Baixando o modelo de IA' : (asr.note || 'Ouvindo a música e encaixando a letra')} pattern="orbit" color="#ff4d5e" glow showTimer doneLabel="Pronto em" errorLabel="Falhou após" />
                       {asr.state === 'loading' && dlTotal > 0 && <div className="bar"><i style={{ width: `${(dlGot / dlTotal) * 100}%` }} /></div>}
                       <p className="muted small">{asr.state === 'loading' ? (dlTotal ? `${mb(dlGot)} de ${mb(dlTotal)}` : 'Conectando…') : 'Costuma levar de 1 a 3 minutos. Pode continuar mexendo na página.'}</p>
                     </div>

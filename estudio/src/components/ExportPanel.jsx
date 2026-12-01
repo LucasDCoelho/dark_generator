@@ -14,7 +14,7 @@ export const EXPORTS = [
   { kind: 'srt', icon: SubtitleIcon, title: 'Legenda .srt', sub: 'legenda (CC) do YouTube' },
 ];
 
-const mb = (n) => `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
+const mb = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`);
 
 function Detail({ st }) {
   if (!st) return null;
