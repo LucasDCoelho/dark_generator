@@ -66,6 +66,39 @@ melhores horários; manutenção de tudo **via MCP** (Claude) ou pelo **painel w
   com modelos, e por canal: visão geral, fila com preview, criação de vídeos, heatmap de
   horários, desempenho e configurações.
 
+## Estúdio de Clipe (música + capa → lyric video)
+
+Página separada que transforma **uma música e uma capa** em tudo o que é preciso para publicar.
+Roda **inteira no navegador** (nada é enviado a servidor), então pode ficar hospedada de graça na
+Vercel e também abre pelo painel (**Estúdio de clipe ↗** no menu, ou `/estudio`).
+
+1. **Música e capa**: MP3 do Suno já traz título, artista, letra e capa embutidos.
+2. **Letra**: marcações `[Verse]`, `[Chorus]`, `[Bridge]`… viram capítulos e guiam o corte do Shorts.
+3. **Sincronizar**: o Whisper (transformers.js) ouve a música e encaixa cada palavra da letra oficial
+   no tempo certo; ou marque os versos no toque (Espaço). Ajuste fino por verso (▶, −/+) e geral.
+4. **Visual**: prévia ao vivo com zoom lento na capa e letra karaokê; YouTube 16:9, vertical 9:16 e
+   Shorts (trecho sugerido: refrão final + seção anterior, até ~1 min).
+5. **Exportar**: MP4 H.264/AAC (WebCodecs) para YouTube, vertical e Shorts; MP3 com a capa nova e a
+   letra embutidas; `.lrc` e `.srt`.
+6. **Textos**: título, descrição com capítulos e letra, tags, título/descrição do Shorts,
+   comentário fixado, legenda para TikTok/Kwai/Reels e checklist dos campos do YouTube.
+
+Requer Chrome ou Edge atualizados no computador para gerar vídeo (prévia, sincronização e textos
+funcionam nos demais). Na primeira sincronização o navegador baixa o modelo (~80 MB, fica em cache).
+Código em `darkgen/web/static/estudio/`; testes: `node --test tests/estudio_core.test.mjs`.
+
+### Publicar na Vercel
+
+O `vercel.json` na raiz publica só o estúdio (site estático, sem build):
+
+1. Em [vercel.com/new](https://vercel.com/new), importe este repositório do GitHub.
+2. Deixe **Root Directory** na raiz e **Framework Preset** em "Other"; o `vercel.json` já define a
+   pasta publicada e os cabeçalhos de isolamento (COOP/COEP) que deixam a IA mais rápida.
+3. **Deploy**. Cada push gera um deploy novo (branches viram previews; a branch padrão, produção).
+
+O painel completo (agendador, ffmpeg, SQLite) continua precisando de um servidor ou Docker: a Vercel
+não roda processos longos nem guarda arquivos.
+
 ## Instalação
 
 Requisitos: Python 3.11+, `ffmpeg` e fonte DejaVu (`apt install ffmpeg fonts-dejavu-core`).
@@ -243,4 +276,5 @@ darkgen/
   trends.py            scanner de tendências (YouTube Data API + pesquisa web das redes)
   mcp_server.py        servidor MCP
   web/                 FastAPI + painel (HTML/CSS/JS sem build)
+  web/static/estudio/  Estúdio de Clipe: lyric video no navegador (Whisper + WebCodecs), publicado na Vercel
 ```
