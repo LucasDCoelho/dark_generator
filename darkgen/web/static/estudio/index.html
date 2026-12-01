@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Estúdio de Clipe</title>
+  <meta name="description" content="Transforme uma música e uma capa em lyric video com letra sincronizada, versão vertical, corte para Shorts e textos prontos para publicar.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d4213d'/%3E%3Cpath d='M12 9v14l11-7z' fill='white'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;900&display=swap">
+  <link rel="stylesheet" href="studio.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "mediabunny": "https://cdn.jsdelivr.net/npm/mediabunny@1.65.2/dist/bundles/mediabunny.min.mjs",
+      "@mediabunny/aac-encoder": "https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1.65.2/dist/bundles/mediabunny-aac-encoder.min.mjs"
+    }
+  }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="dot"></span>Estúdio de Clipe</div>
+    <p class="muted">Música + capa → lyric video com letra sincronizada, vertical, Shorts e textos para publicar. Tudo roda no seu navegador: nenhum arquivo sai do seu computador.</p>
+  </header>
+
+  <div class="banner warn" id="compat" hidden></div>
+
+  <main class="grid">
+   <div class="split">
+    <div class="col">
+      <!-- 1 -->
+      <section class="card" id="step-files">
+        <h2><span class="n">1</span>Música e capa</h2>
+        <div class="drops">
+          <label class="drop" id="drop-audio">
+            <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" id="in-audio" hidden>
+            <span class="drop-ico">♪</span>
+            <span class="drop-title" id="audio-name">Escolha a música</span>
+            <span class="muted small">MP3, WAV, M4A… MP3 do Suno já traz letra e capa</span>
+          </label>
+          <label class="drop" id="drop-cover">
+            <input type="file" accept="image/*" id="in-cover" hidden>
+            <img id="cover-thumb" alt="" hidden>
+            <span class="drop-ico" id="cover-ico">▣</span>
+            <span class="drop-title" id="cover-name">Escolha a capa</span>
+            <span class="muted small">JPG, PNG, WEBP — retrato funciona melhor</span>
+          </label>
+        </div>
+        <audio id="player" controls hidden></audio>
+        <div class="row2">
+          <label>Título<input id="f-title" placeholder="Nome da música"></label>
+          <label>Artista<input id="f-artist" placeholder="Seu nome ou canal"></label>
+        </div>
+      </section>
+
+      <!-- 2 -->
+      <section class="card">
+        <h2><span class="n">2</span>Letra</h2>
+        <p class="muted small">Uma linha por verso. Marcações como <code>[Verse 1]</code>, <code>[Chorus]</code>, <code>[Bridge]</code> viram capítulos do YouTube e ajudam a escolher o corte do Shorts. Ecos entre parênteses no fim do verso aparecem como linha própria.</p>
+        <textarea id="f-lyrics" rows="12" spellcheck="false" placeholder="[Verse 1]&#10;Primeira linha da letra&#10;…"></textarea>
+      </section>
+
+      <!-- 3 -->
+      <section class="card">
+        <h2><span class="n">3</span>Sincronizar a letra</h2>
+        <div class="sync-actions">
+          <div class="field-inline">
+            <label>Modelo
+              <select id="f-model">
+                <option value="Xenova/whisper-base">Rápido (~80 MB)</option>
+                <option value="Xenova/whisper-small">Mais preciso (~250 MB)</option>
+              </select>
+            </label>
+            <label>Idioma
+              <select id="f-lang">
+                <option value="portuguese">Português</option>
+                <option value="english">Inglês</option>
+                <option value="spanish">Espanhol</option>
+              </select>
+            </label>
+          </div>
+          <button class="primary" id="btn-asr">Sincronizar com IA</button>
+          <button id="btn-tap">Sincronizar no toque</button>
+        </div>
+        <p class="muted small">A IA (Whisper) ouve a música e encaixa cada palavra da sua letra no tempo certo. Na primeira vez baixa o modelo; depois fica em cache. No toque: aperte <kbd>Espaço</kbd> no início de cada verso enquanto a música toca.</p>
+        <div class="status" id="sync-status" hidden></div>
+        <div class="tap-box" id="tap-box" hidden>
+          <div class="tap-now" id="tap-now"></div>
+          <div class="tap-next muted" id="tap-next"></div>
+          <div class="tap-btns"><button class="primary big" id="btn-tap-mark">Marcar verso (Espaço)</button><button id="btn-tap-undo">Voltar (⌫)</button><button id="btn-tap-stop">Parar</button></div>
+        </div>
+        <div id="timing" class="timing" hidden>
+          <div class="timing-head">
+            <strong>Tempos</strong>
+            <span class="muted small" id="timing-stats"></span>
+            <span class="spacer"></span>
+            <span class="muted small">Ajuste geral</span>
+            <button class="mini" data-shift="-0.1">−0,1s</button>
+            <button class="mini" data-shift="0.1">+0,1s</button>
+          </div>
+          <div class="timing-list" id="timing-list"></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="col sticky">
+      <!-- 4 -->
+      <section class="card">
+        <h2><span class="n">4</span>Visual</h2>
+        <div class="tabs" id="layout-tabs">
+          <button data-layout="youtube" class="active">YouTube 16:9</button>
+          <button data-layout="vertical">Vertical 9:16</button>
+          <button data-layout="shorts">Shorts</button>
+        </div>
+        <div class="preview-wrap" id="preview-wrap">
+          <canvas id="preview" width="1920" height="1080"></canvas>
+          <div class="preview-empty" id="preview-empty">Escolha a música e a capa para ver a prévia</div>
+        </div>
+        <div class="preview-bar">
+          <button id="btn-play" disabled>▶ Tocar</button>
+          <span class="muted small mono" id="preview-time">0:00</span>
+        </div>
+        <div class="opts">
+          <label class="check"><input type="checkbox" id="o-zoom" checked> Zoom lento na capa</label>
+          <label class="check"><input type="checkbox" id="o-title" checked> Mostrar título</label>
+          <label class="inline">Cor <input type="color" id="o-color" value="#e8302a"></label>
+          <label class="inline" id="o-lyricy-wrap">Altura da letra <input type="range" id="o-lyricy" min="0.2" max="0.85" step="0.01" value="0.54"></label>
+        </div>
+        <div class="cut" id="cut-box">
+          <strong>Corte do Shorts</strong>
+          <label class="inline">Início <input id="cut-start" class="mono" size="7" value="0:00.0"></label>
+          <label class="inline">Fim <input id="cut-end" class="mono" size="7" value="0:00.0"></label>
+          <span class="muted small" id="cut-len"></span>
+          <button class="mini" id="btn-cut-suggest">Sugerir</button>
+        </div>
+      </section>
+
+      <!-- 5 -->
+      <section class="card">
+        <h2><span class="n">5</span>Exportar</h2>
+        <div class="exports">
+          <button class="exp" data-exp="youtube"><b>Vídeo YouTube</b><span>1920×1080 · música inteira</span></button>
+          <button class="exp" data-exp="vertical"><b>Vídeo vertical</b><span>1080×1920 · TikTok/Kwai</span></button>
+          <button class="exp" data-exp="shorts"><b>Shorts</b><span>1080×1920 · trecho</span></button>
+          <button class="exp" data-exp="mp3"><b>MP3 com capa</b><span>capa + letra embutidas</span></button>
+          <button class="exp" data-exp="lrc"><b>Letra .lrc</b><span>players de música</span></button>
+          <button class="exp" data-exp="srt"><b>Legenda .srt</b><span>legenda (CC) do YouTube</span></button>
+        </div>
+        <div class="status" id="exp-status" hidden></div>
+        <p class="muted small">Os vídeos são gerados aqui mesmo, mais rápido que o tempo real em computadores comuns. Mantenha a aba aberta até terminar.</p>
+      </section>
+    </div>
+   </div>
+
+    <!-- 6 -->
+    <section class="card wide">
+      <h2><span class="n">6</span>Textos para publicar</h2>
+      <div class="row3">
+        <label>Tema / subtítulo<input id="t-theme" placeholder="Ex.: Música da Asuka | Evangelion"></label>
+        <label>Feita com<input id="t-ai" placeholder="Ex.: Suno AI"></label>
+        <label>Hashtags<input id="t-tags" placeholder="Evangelion, Asuka, MúsicaAnime"></label>
+      </div>
+      <div class="row2">
+        <label>Sobre a música<textarea id="t-about" rows="3" placeholder="Uma ou duas frases que abrem a descrição"></textarea></label>
+        <div>
+          <label>Crédito da arte<input id="t-art" placeholder="Ex.: mangá X, de Fulano (versão colorizada)"></label>
+          <label>Direitos<input id="t-rights" placeholder="Ex.: Personagem © Estúdio. Vídeo de fã."></label>
+        </div>
+      </div>
+      <div class="texts">
+        <div class="tgroup">
+          <h3>YouTube — vídeo completo</h3>
+          <div class="out" data-key="ytTitle" data-label="Título"></div>
+          <div class="out" data-key="ytTitleAlt" data-label="Título alternativo"></div>
+          <div class="out big" data-key="ytDesc" data-label="Descrição"></div>
+          <div class="out" data-key="ytTags" data-label="Tags"></div>
+        </div>
+        <div class="tgroup">
+          <h3>Shorts</h3>
+          <div class="out" data-key="shortsTitle" data-label="Título"></div>
+          <div class="out big" data-key="shortsDesc" data-label="Descrição"></div>
+          <div class="out" data-key="pinned" data-label="Comentário fixado"></div>
+          <h3>TikTok · Kwai · Reels</h3>
+          <div class="out" data-key="social" data-label="Legenda"></div>
+        </div>
+      </div>
+      <details class="checklist">
+        <summary>Checklist dos campos do YouTube</summary>
+        <ul>
+          <li><b>Público:</b> "Não é conteúdo para crianças".</li>
+          <li><b>Conteúdo alterado ou sintético:</b> "Sim" se a voz ou a música foram geradas por IA.</li>
+          <li><b>Categoria:</b> Música · <b>Idioma:</b> o da letra.</li>
+          <li><b>Legendas:</b> envie o <code>.srt</code> em Legendas → Enviar arquivo → Com sincronização.</li>
+          <li><b>Shorts → Vídeo relacionado:</b> publique o vídeo completo antes e vincule. Se o campo ainda não liberar, publique o Shorts e adicione depois em Studio → Conteúdo → Shorts → Detalhes.</li>
+          <li><b>Links:</b> links em descrições e comentários de Shorts não são clicáveis; o "Vídeo relacionado" é o único link de verdade.</li>
+          <li><b>Duração:</b> Shorts e Reels aceitam até 3 min; a música inteira vai no TikTok e no YouTube normal.</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+
+  <footer class="foot muted small">Estúdio de Clipe · parte do Dark Generator · vídeo H.264/AAC gerado com WebCodecs · sincronização com Whisper (transformers.js)</footer>
+</body>
+</html>

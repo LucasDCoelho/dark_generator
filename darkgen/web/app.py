@@ -45,10 +45,35 @@ def build_scheduler() -> BackgroundScheduler:
     return sched
 
 
+# ---------------------------------------------------------------- estúdio de clipe
+
+class StudioIsolationMiddleware:
+    """O Estúdio de Clipe roda o Whisper com várias threads (SharedArrayBuffer), o que exige isolamento entre origens."""
+
+    PREFIX = "/static/estudio/"
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith(self.PREFIX):
+            return await self.app(scope, receive, send)
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                message["headers"] = list(message.get("headers") or []) + [
+                    (b"cross-origin-opener-policy", b"same-origin"),
+                    (b"cross-origin-embedder-policy", b"credentialless"),
+                ]
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
 # ---------------------------------------------------------------- autenticação simples por token
 
 class TokenMiddleware:
-    OPEN_PREFIXES = ("/static/", "/api/youtube/callback", "/favicon.ico")
+    OPEN_PREFIXES = ("/static/", "/estudio", "/api/youtube/callback", "/favicon.ico")
 
     def __init__(self, app):
         self.app = app
@@ -176,6 +201,7 @@ def create_app(start_scheduler: bool = True) -> FastAPI:
 
     app = FastAPI(title="Dark Generator", lifespan=lifespan)
     app.add_middleware(TokenMiddleware)
+    app.add_middleware(StudioIsolationMiddleware)
 
     @app.exception_handler(ValueError)
     async def value_error(_: Request, exc: ValueError):
@@ -491,6 +517,11 @@ def create_app(start_scheduler: bool = True) -> FastAPI:
     def index():
         return FileResponse(STATIC / "index.html")
 
+    @app.get("/estudio", include_in_schema=False)
+    def studio():
+        return RedirectResponse("/static/estudio/")
+
+    app.mount("/static/estudio", StaticFiles(directory=STATIC / "estudio", html=True), name="estudio")
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.mount("/", mcp_app)  # expõe /mcp (Streamable HTTP)
     return app
