@@ -1,8 +1,10 @@
+import { memo } from 'react';
 import Aurora from '../bits/Aurora/Aurora.jsx';
 import BlurText from '../bits/BlurText/BlurText.jsx';
 import ShinyText from '../bits/ShinyText/ShinyText.jsx';
 
-export default function Hero({ paused }) {
+// memo: o App re-renderiza a cada evento de progresso; o topo animado só precisa mudar quando pausa/retoma
+function Hero({ paused }) {
   return (
     <header className="hero">
       <div className="hero-bg" aria-hidden="true">
@@ -17,10 +19,12 @@ export default function Hero({ paused }) {
         </div>
         <p className="hero-sub">
           <ShinyText text="Música + capa → lyric video com letra sincronizada, vertical, Shorts e textos para publicar."
-            color="#b4b2ad" shineColor="#ffffff" speed={3.2} delay={1.2} />
+            color="#b4b2ad" shineColor="#ffffff" speed={3.2} delay={1.2} disabled={paused} />
         </p>
         <p className="hero-note">Tudo roda no seu navegador: nenhum arquivo sai do seu computador.</p>
       </div>
     </header>
   );
 }
+
+export default memo(Hero);
