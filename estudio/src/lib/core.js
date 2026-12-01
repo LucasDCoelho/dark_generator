@@ -70,7 +70,7 @@ export function alignLyrics(lines, heard) {
   lines.forEach((l, i) => l.text.split(/\s+/).forEach((w) => { const n = norm(w); if (n) lw.push({ i, w, n }); }));
   const hw = heard.map((h) => ({ ...h, n: norm(h.w) })).filter((h) => h.n);
   const N = lw.length, M = hw.length, GAP = -0.6, W = M + 1;
-  const S = new Float32Array((N + 1) * W), B = new Uint8Array((N + 1) * W);
+  const S = new Float64Array((N + 1) * W), B = new Uint8Array((N + 1) * W);
   for (let i = 1; i <= N; i++) { S[i * W] = i * GAP; B[i * W] = 1; }
   for (let j = 1; j <= M; j++) { S[j] = j * GAP; B[j] = 2; }
   const simCache = new Map();

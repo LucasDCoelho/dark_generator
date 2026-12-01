@@ -175,7 +175,7 @@ O YouTube **não permite criar canais pela API**. O fluxo é:
 
 > O modo stdio grava na fila e consulta o estado; quem renderiza e envia é o `serve`.
 
-### Ferramentas MCP (50)
+### Ferramentas MCP (59)
 
 | Grupo | Ferramentas |
 |---|---|
@@ -188,6 +188,7 @@ O YouTube **não permite criar canais pela API**. O fluxo é:
 | **Postagem manual** | `list_ready_to_post`, `get_post_kit`, `mark_posted`, `unmark_posted`, `update_post_stats`, `platform_stats` |
 | **Séries** | `create_series`, `create_series_from_script`, `list_series`, `get_series`, `retry_series`, `cancel_series` |
 | **Tendências** | `scan_youtube_trends`, `scan_social_trends`, `list_trend_scans`, `get_trend_scan`, `compare_trend_scans` |
+| **Clipes de música** | `clip_upload`, `clip_create`, `clip_status`, `clip_timing`, `clip_adjust`, `clip_texts`, `clip_retry`, `clip_list`, `clip_delete` |
 
 Exemplos de pedidos ao Claude:
 
@@ -200,6 +201,48 @@ Exemplos de pedidos ao Claude:
 - *"Varra as tendências do YouTube nos EUA e no Brasil para sobrevivência, backrooms e casos não
   resolvidos, cruze com o que está em alta no TikTok e Kwai e me diga qual canal criar a seguir."*
 - *"Para o canal 2, escreva 3 Shorts sobre casos pouco conhecidos que ainda não usamos e agende nos melhores horários."*
+
+## Clipes de música pelo MCP (para outros apps)
+
+O mesmo fluxo do Estúdio de Clipe, feito **no servidor** (ffmpeg + faster-whisper), para qualquer
+aplicação que fale MCP: manda a música e a capa, recebe os links de download e os textos.
+
+| Ferramenta | O que faz |
+|---|---|
+| `clip_upload` | Envia arquivo grande em pedaços (o `/mcp` aceita até 4 MiB por pedido) |
+| `clip_create` | Cria o clipe: música (`audio_url` / `audio_upload_id` / `audio_base64`), capa, letra, idioma, visual, textos |
+| `clip_status` | Etapa, progresso de cada arquivo e `download_url` de cada um |
+| `clip_timing` / `clip_adjust` | Confere o início de cada verso e corrige (tempos, letra, corte do Shorts, cor) e re-renderiza |
+| `clip_texts` | Título, descrição com capítulos e letra, tags, textos do Shorts e legenda para TikTok/Kwai/Reels |
+| `clip_retry` / `clip_list` / `clip_delete` | Manutenção |
+
+Saídas: YouTube 1920×1080, vertical 1080×1920 (música inteira), Shorts (trecho sugerido: refrão final +
+seção anterior), MP3 com capa e letra, `.lrc` e `.srt`. MP3 do Suno já traz título, artista, letra e capa.
+
+- **Arquivos grandes:** `POST /clips/uploads?filename=musica.mp3` com o arquivo no corpo (mesmo token) devolve
+  um `upload_id`; ou use `clip_upload` em pedaços de ~2 MB. URLs públicas também servem (`audio_url`);
+  endereços internos são recusados.
+- **Downloads:** `GET /clips/{clip_id}/files/{arquivo}` (os links do `clip_status` já trazem o token).
+- **Tempo:** sincronizar leva ~1–3 min por música (modelo `small` em CPU); cada vídeo completo, alguns minutos.
+  Os trabalhos rodam um por vez em segundo plano.
+- **Configuração:** `WHISPER_MODEL` (padrão `small`), `CLIPS_MAX_INPUT_MB`, `CLIPS_MAX_MINUTES`. O modelo é
+  baixado do Hugging Face no primeiro uso (no Docker fica em `/data/hf-cache`).
+
+Conectar outro app (Streamable HTTP):
+
+```json
+{
+  "mcpServers": {
+    "dark-generator": {
+      "type": "http",
+      "url": "https://SEU-SERVIDOR/mcp",
+      "headers": { "Authorization": "Bearer SEU_DASHBOARD_TOKEN" }
+    }
+  }
+}
+```
+
+Em Python: `async with mcp.Client("https://SEU-SERVIDOR/mcp?token=SEU_DASHBOARD_TOKEN") as c: await c.call_tool("clip_create", {...})`.
 
 ## Comandos
 
@@ -275,6 +318,7 @@ darkgen/
   service.py           canais, portfólio, saúde, vídeos (compartilhado por painel e MCP)
   trends.py            scanner de tendências (YouTube Data API + pesquisa web das redes)
   mcp_server.py        servidor MCP
+  clips/               clipes de música pelo MCP: letra/alinhamento, Whisper, render ffmpeg, fila
   web/                 FastAPI + painel (HTML/CSS/JS sem build)
   web/static/estudio/  Estúdio de Clipe: lyric video no navegador (Whisper + WebCodecs), publicado na Vercel
 ```

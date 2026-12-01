@@ -27,6 +27,15 @@ class EnvSettings(BaseSettings):
     # Chave simples da YouTube Data API para o scanner de tendências (de preferência de outro projeto,
     # para não gastar a cota de uploads). Sem ela, usa o OAuth de um canal conectado.
     youtube_api_key: str = ""
+    # Clipes (música + capa → lyric video) pelo MCP: transcrição no servidor com faster-whisper.
+    whisper_model: str = "small"  # tiny | base | small | medium | large-v3, ou caminho de um modelo CTranslate2
+    whisper_device: str = "cpu"
+    whisper_compute_type: str = "int8"
+    clips_font: str = "Inter"  # fonte da letra/título (peso 900); sem ela, o libass usa a mais parecida
+    clips_x264_preset: str = "medium"
+    clips_max_input_mb: int = 80
+    clips_max_minutes: int = 12
+    clips_allow_private_urls: bool = False  # baixar entradas de IPs internos (desligado: evita SSRF)
 
     @property
     def db_path(self) -> Path:

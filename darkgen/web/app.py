@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .. import db, pipeline, publishing, service, trends
+from ..clips import service as clip_service
 from ..config import env
 from ..mcp_server import mcp
 from ..scheduling import best_times
@@ -189,6 +190,7 @@ def create_app(start_scheduler: bool = True) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         pipeline.recover_interrupted()
+        clip_service.recover_interrupted()
         sched = None
         if start_scheduler:
             sched = build_scheduler()
@@ -516,6 +518,37 @@ def create_app(start_scheduler: bool = True) -> FastAPI:
     @app.get("/", include_in_schema=False)
     def index():
         return FileResponse(STATIC / "index.html")
+
+    # ---------- clipes de música (criados pelo MCP)
+    @app.get("/clips/{clip_id}/files/{name}")
+    def clip_file(clip_id: str, name: str):
+        try:
+            path = clip_service.file_path(clip_id, name)
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from e
+        return FileResponse(path, filename=name)
+
+    @app.post("/clips/uploads")
+    async def clip_upload(request: Request, filename: str | None = None):
+        """Envia um arquivo inteiro (corpo da requisição) para usar em clip_create via upload_id."""
+        import anyio
+
+        chunks = []
+        size = 0
+        limit = env().clips_max_input_mb * 1024 * 1024
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > limit:
+                raise HTTPException(413, f"arquivo maior que {env().clips_max_input_mb} MB")
+            chunks.append(chunk)
+        try:
+            return await anyio.to_thread.run_sync(lambda: clip_service.upload_stream(chunks, filename))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/api/clips")
+    def clip_list(limit: int = 50):
+        return clip_service.list_clips(limit)
 
     @app.get("/estudio", include_in_schema=False)
     def studio():

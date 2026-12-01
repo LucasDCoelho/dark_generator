@@ -19,6 +19,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import db, pipeline, publishing, service, trends
+from .clips import service as clips
 from .content.writer import script_shape
 from .scheduling import best_times as bt
 
@@ -40,7 +41,15 @@ com gancho entre as partes, link para a parte anterior e playlist. auto_series n
 Tendências: scan_youtube_trends (dados reais do YouTube: views/dia e outliers de canais pequenos) e
 scan_social_trends (TikTok/Kwai/Instagram via pesquisa na web) ajudam a escolher nichos antes de criar
 canais; os resultados ficam salvos (list_trend_scans / compare_trend_scans).
-Horários sem fuso são interpretados no fuso do público do canal."""
+Horários sem fuso são interpretados no fuso do público do canal.
+Clipes de música (lyric video, sem canal): clip_create com a música e a capa por URL pública
+(audio_url/cover_url), por envio (audio_upload_id/cover_upload_id, de clip_upload em pedaços de até ~2 MB ou
+de POST /clips/uploads) ou em base64 se o arquivo tiver menos de ~2,5 MB (o /mcp aceita até 4 MiB por pedido).
+MP3 do Suno já traz capa e letra → o servidor sincroniza a letra com IA e gera
+YouTube 16:9, vertical 9:16, Shorts (trecho sugerido), MP3 com capa, .lrc e .srt. Leva alguns minutos:
+consulte clip_status (traz download_url de cada arquivo). Ajustes: clip_timing → clip_adjust (tempos,
+corte do Shorts, cor, letra) re-renderiza. Textos de publicação (título, descrição com capítulos, tags,
+Shorts, TikTok/Reels): clip_texts."""
 
 mcp = MCPServer("dark-generator", instructions=INSTRUCTIONS)
 
@@ -578,6 +587,157 @@ def get_trend_scan(scan_id: int) -> dict:
 def compare_trend_scans(scan_a: int, scan_b: int) -> list[dict]:
     """Compara duas varreduras do YouTube (antiga → nova): quais temas ganharam ou perderam oportunidade."""
     return trends.compare_scans(scan_a, scan_b)
+
+
+# ------------------------------------------------------------------ clipes de música
+
+ClipOutput = Literal["youtube", "vertical", "shorts", "mp3", "lrc", "srt"]
+
+
+@tool()
+def clip_upload(data_base64: str, upload_id: str | None = None, offset: int = 0, filename: str | None = None) -> dict:
+    """Envia um arquivo grande (música ou capa) em pedaços, para usar em clip_create (audio_upload_id/cover_upload_id).
+
+    O /mcp aceita no máximo 4 MiB por pedido: mande pedaços de até ~2 MB (antes do base64). No 1º pedaço omita
+    upload_id (o servidor cria um) e use offset 0; nos seguintes, passe o upload_id e offset = bytes já enviados
+    (o campo `bytes` da resposta anterior). filename (ex.: musica.mp3) define a extensão. Envios expiram em 24 h.
+    Apps com HTTP podem, em vez disso, fazer POST do arquivo inteiro em /clips/uploads?filename=musica.mp3.
+    """
+    import base64 as _b64
+
+    return clips.upload_chunk(_b64.b64decode(data_base64), upload_id=upload_id, offset=offset, filename=filename)
+
+
+@tool()
+def clip_create(
+    audio_url: str | None = None,
+    audio_upload_id: str | None = None,
+    audio_base64: str | None = None,
+    audio_filename: str | None = None,
+    cover_url: str | None = None,
+    cover_upload_id: str | None = None,
+    cover_base64: str | None = None,
+    cover_filename: str | None = None,
+    title: str | None = None,
+    artist: str | None = None,
+    lyrics: str | None = None,
+    language: str = "pt",
+    outputs: list[ClipOutput] | None = None,
+    theme: str | None = None,
+    about: str | None = None,
+    art_credit: str | None = None,
+    ai_tool: str | None = None,
+    hashtags: str | None = None,
+    rights: str | None = None,
+    zoom: bool = True,
+    show_title: bool = True,
+    color: str = "#e8302a",
+    lyric_y: float = 0.54,
+    shorts_start: float | None = None,
+    shorts_end: float | None = None,
+) -> dict:
+    """Cria um lyric video a partir de uma música e uma capa (roda em segundo plano; consulte clip_status).
+
+    Música: audio_url (http/https público) OU audio_upload_id (de clip_upload ou POST /clips/uploads) OU
+    audio_base64 (+ audio_filename) se tiver menos de ~2,5 MB. MP3, WAV, M4A…
+    Capa: cover_url, cover_upload_id ou cover_base64; se omitida, usa a capa embutida no MP3. Retrato funciona melhor.
+    lyrics: letra com uma linha por verso; marcações [Verse], [Chorus], [Bridge]… viram capítulos do YouTube e
+    guiam o corte do Shorts. Se omitida, usa a letra embutida no MP3 (Suno) ou transcreve a música.
+    language: código do idioma cantado (pt, en, es…) ou "auto".
+    outputs: youtube (1920x1080), vertical (1080x1920, música inteira), shorts (1080x1920, trecho), mp3 (capa e
+    letra embutidas), lrc, srt. Padrão: todos.
+    theme/about/art_credit/ai_tool/hashtags/rights: usados nos textos de publicação (clip_texts).
+    zoom/show_title/color/lyric_y: visual (cor do destaque e do título em hex; lyric_y = altura da letra no
+    vertical, 0.2 a 0.85). shorts_start/shorts_end (segundos): corte fixo do Shorts; sem eles é sugerido.
+    """
+    clip = clips.create(
+        audio_url=audio_url, audio_base64=audio_base64, audio_filename=audio_filename, audio_upload_id=audio_upload_id,
+        cover_url=cover_url, cover_base64=cover_base64, cover_filename=cover_filename, cover_upload_id=cover_upload_id,
+        title=title, artist=artist, lyrics=lyrics, language=language, outputs=outputs,
+        meta={"theme": theme, "about": about, "art": art_credit, "ai_tool": ai_tool, "hashtags": hashtags, "rights": rights},
+        options={"zoom": zoom, "show_title": show_title, "color": color, "lyric_y": lyric_y},
+        shorts_start=shorts_start, shorts_end=shorts_end,
+    )
+    return {**clips.status_view(clip), "next": "Acompanhe com clip_status(clip_id): sincronizar leva 1–4 min e cada vídeo completo alguns minutos."}
+
+
+@tool()
+def clip_status(clip_id: str) -> dict:
+    """Situação do clipe: etapa, progresso de cada arquivo, palavras reconhecidas e links de download."""
+    return clips.status_view(clips.load(clip_id))
+
+
+@tool()
+def clip_timing(clip_id: str) -> list[dict]:
+    """Tempo de início de cada verso (com quantas palavras a IA reconheceu). Use para conferir e corrigir com clip_adjust."""
+    return clips.timing_view(clips.load(clip_id))
+
+
+@tool()
+def clip_texts(clip_id: str) -> dict:
+    """Textos para publicar: título/descrição (com capítulos e letra)/tags do YouTube, título/descrição e
+    comentário fixado do Shorts, legenda para TikTok/Kwai/Reels."""
+    return clips.texts_view(clips.load(clip_id))
+
+
+class LineStart(BaseModel):
+    index: int = Field(description="Índice do verso (de clip_timing).")
+    start: float = Field(description="Novo início do verso, em segundos.")
+
+
+@tool()
+def clip_adjust(
+    clip_id: str,
+    line_starts: list[LineStart] | None = None,
+    shift_all: float | None = None,
+    lyrics: str | None = None,
+    shorts_start: float | None = None,
+    shorts_end: float | None = None,
+    zoom: bool | None = None,
+    show_title: bool | None = None,
+    color: str | None = None,
+    lyric_y: float | None = None,
+    title: str | None = None,
+    artist: str | None = None,
+    theme: str | None = None,
+    about: str | None = None,
+    art_credit: str | None = None,
+    ai_tool: str | None = None,
+    hashtags: str | None = None,
+    rights: str | None = None,
+    rerender: list[ClipOutput] | None = None,
+) -> dict:
+    """Corrige e gera de novo: tempos de versos (line_starts) ou de tudo (shift_all, ex.: -0.2), letra
+    (realinha sem ouvir de novo), corte do Shorts, visual e textos. rerender = quais arquivos refazer
+    (padrão: todos os pedidos na criação)."""
+    clip = clips.adjust(
+        clip_id, line_starts=[l.model_dump() for l in line_starts or []], shift_all=shift_all, lyrics=lyrics,
+        shorts_start=shorts_start, shorts_end=shorts_end,
+        options={"zoom": zoom, "show_title": show_title, "color": color, "lyric_y": lyric_y},
+        meta={"title": title, "artist": artist, "theme": theme, "about": about, "art": art_credit,
+              "ai_tool": ai_tool, "hashtags": hashtags, "rights": rights},
+        rerender=rerender,
+    )
+    return clips.status_view(clip)
+
+
+@tool()
+def clip_retry(clip_id: str) -> dict:
+    """Refaz um clipe que falhou ou foi interrompido (ex.: o servidor reiniciou no meio)."""
+    return clips.status_view(clips.retry(clip_id))
+
+
+@tool()
+def clip_list(limit: int = 20) -> list[dict]:
+    """Clipes mais recentes."""
+    return clips.list_clips(limit)
+
+
+@tool()
+def clip_delete(clip_id: str) -> str:
+    """Apaga o clipe e todos os arquivos dele."""
+    clips.delete(clip_id)
+    return f"Clipe {clip_id} apagado."
 
 
 def run_stdio() -> None:
