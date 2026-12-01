@@ -1,8 +1,8 @@
-// Testes da lógica do Estúdio de Clipe (darkgen/web/static/estudio/js). Rode com: node --test tests/
+// Testes da lógica do Estúdio de Clipe (estudio/src/lib). Rode com: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as C from '../darkgen/web/static/estudio/js/core.js';
-import { readID3, writeID3 } from '../darkgen/web/static/estudio/js/id3.js';
+import * as C from '../estudio/src/lib/core.js';
+import { readID3, writeID3 } from '../estudio/src/lib/id3.js';
 
 const LYRICS = `[Intro]
 [Verse 1]
